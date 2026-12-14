@@ -1,0 +1,192 @@
+:root {
+  color-scheme: light;
+  --grund: #e9eef2;
+  --flaeche: #ffffff;
+  --text: #14212b;
+  --text-2: #4c5d6a;
+  --linie: #d5dee5;
+  --haupt: #17455c;
+  --haupt-text: #ffffff;
+  --sanft: #dde7ed;
+  --zaehler: #1b2329;
+  --zaehler-linie: #35424c;
+  --zaehler-text: #f7fafc;
+  --warn-grund: #fff2d3;
+  --warn-text: #5a3d00;
+  --strom: #f47230;
+  --gas: #00b894;
+  --wasser: #257de0;
+  --vergleich: #b4c0c9;
+  --radius: 18px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --grund: #10181f;
+    --flaeche: #1a242d;
+    --text: #edf2f5;
+    --text-2: #a9b8c3;
+    --linie: #2e3c47;
+    --haupt: #a5d3e8;
+    --haupt-text: #0e2430;
+    --sanft: #26343f;
+    --zaehler: #080c10;
+    --zaehler-linie: #2c3842;
+    --warn-grund: #43330c;
+    --warn-text: #ffe2a0;
+    --strom: #e76624;
+    --gas: #00a888;
+    --wasser: #338ced;
+    --vergleich: #566672;
+  }
+}
+* { box-sizing: border-box; }
+html { font-size: 112.5%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--grund); color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 1.1rem; line-height: 1.25; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--wasser); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+main {
+  max-width: 560px; margin: 0 auto; display: grid; gap: 14px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(104px + env(safe-area-inset-bottom));
+}
+main.allein { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.status { font-size: 0.8rem; color: var(--text-2); background: none; border: 0; padding: 6px 0; text-align: right; }
+.status.wartet { color: var(--text); font-weight: 600; }
+.leise { color: var(--text-2); font-size: 0.89rem; }
+.karte { background: var(--flaeche); border-radius: var(--radius); padding: 16px; display: grid; gap: 10px; }
+
+/* Knoepfe */
+.knopf {
+  min-height: 56px; border: 0; border-radius: 14px; padding: 10px 18px; font-weight: 650; cursor: pointer;
+  background: var(--sanft); color: var(--text);
+}
+.knopf.haupt { background: var(--haupt); color: var(--haupt-text); font-size: 1.11rem; }
+.knopf.gefahr { background: none; color: var(--text); border: 2px solid var(--linie); }
+.knopf:active { transform: translateY(1px); }
+.knopf:disabled { opacity: 0.55; }
+.textknopf {
+  background: none; border: 0; min-height: 44px; padding: 0 4px; font-weight: 600; text-decoration: underline;
+  text-underline-offset: 3px; cursor: pointer;
+}
+
+/* Datum */
+.datum { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; }
+.datum strong { display: block; }
+.datum input { min-height: 48px; border: 2px solid var(--linie); border-radius: 12px; background: var(--flaeche); padding: 4px 10px; }
+
+/* Zaehler: Eingabe wie ein Zaehlwerk */
+.zaehlerkopf { display: flex; align-items: center; gap: 10px; }
+.zaehlerkopf svg { width: 28px; height: 28px; flex: none; }
+.zaehlerkopf .letzter { margin-left: auto; text-align: right; font-size: 0.83rem; color: var(--text-2); line-height: 1.25; }
+.zaehlerkopf .letzter b { display: block; color: var(--text); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.werk { display: flex; align-items: center; background: var(--zaehler); border-radius: 12px; padding: 0 14px 0 0; overflow: hidden; }
+.werk input {
+  flex: 1; min-width: 0; height: 64px; border: 0; padding: 0 0 0 14px; background: none; color: var(--zaehler-text);
+  font-family: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  font-size: 1.9rem; font-weight: 600; letter-spacing: 0.34ch; caret-color: var(--zaehler-text);
+}
+.werk input::placeholder { color: #6f818e; opacity: 1; }
+.werk input:focus { outline: none; }
+.werk:focus-within { box-shadow: 0 0 0 3px var(--flaeche), 0 0 0 6px var(--wasser); }
+.werk span { color: #b8c5ce; font-size: 1rem; }
+.meldung { font-size: 0.89rem; color: var(--text-2); }
+.meldung:empty { display: none; }
+.meldung.gut { color: var(--text); }
+.meldung.warn, .banner {
+  background: var(--warn-grund); color: var(--warn-text); border-radius: 10px; padding: 8px 12px; font-weight: 550;
+}
+.banner { border-radius: 14px; padding: 12px 16px; display: grid; gap: 4px; justify-items: start; }
+
+/* Nach dem Speichern */
+.ergebnis { display: grid; grid-template-columns: 28px 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--linie); }
+.ergebnis svg { width: 28px; height: 28px; }
+.ergebnis b { font-size: 1.2rem; text-align: right; }
+.ergebnis .leise { grid-column: 2 / -1; }
+
+/* Auswahlreihen */
+.wahl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--sanft); border-radius: 14px; padding: 4px; }
+.wahl button { min-height: 48px; border: 0; border-radius: 11px; background: none; font-weight: 600; padding: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.wahl button svg { width: 20px; height: 20px; flex: none; }
+.wahl button[aria-pressed="true"] { background: var(--flaeche); box-shadow: 0 1px 3px rgb(0 0 0 / 0.16); }
+
+/* Auswertung */
+.gross { font-size: 2.6rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.gross small { font-size: 1.1rem; font-weight: 600; letter-spacing: 0; color: var(--text-2); }
+.blaettern { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.blaettern button { width: 52px; min-height: 48px; border: 0; border-radius: 12px; background: var(--sanft); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.blaettern button:disabled { opacity: 0.35; }
+.ablesung { min-height: 3.1em; }
+.ablesung b { font-size: 1.2rem; }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.83rem; color: var(--text-2); }
+.legende span { display: inline-flex; align-items: center; gap: 7px; }
+.legende i { width: 12px; height: 12px; border-radius: 3px; }
+.f-strom { background: var(--strom); } .f-gas { background: var(--gas); } .f-wasser { background: var(--wasser); } .f-vergleich { background: var(--vergleich); }
+.f-strom.prognose, .f-gas.prognose, .f-wasser.prognose { opacity: 0.35; }
+
+svg.diagramm { display: block; width: 100%; overflow: visible; touch-action: manipulation; }
+.diagramm text { fill: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.diagramm text.wert { fill: var(--text); font-weight: 650; }
+.diagramm text.an { fill: var(--text); font-weight: 700; }
+.diagramm .gitter { stroke: var(--linie); stroke-width: 1; }
+.diagramm .s-strom { fill: var(--strom); } .diagramm .s-gas { fill: var(--gas); } .diagramm .s-wasser { fill: var(--wasser); }
+.diagramm .s-vergleich { fill: var(--vergleich); }
+.diagramm .prognose { opacity: 0.35; }
+.diagramm .treffer { fill: transparent; cursor: pointer; outline: none; }
+.diagramm .treffer.an { fill: var(--sanft); opacity: 0.75; }
+.diagramm .treffer:focus-visible { stroke: var(--wasser); stroke-width: 2; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.89rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 9px 4px; border-top: 1px solid var(--linie); vertical-align: top; }
+th { color: var(--text-2); font-weight: 600; border-top: 0; }
+th:first-child, td:first-child { text-align: left; }
+summary { min-height: 44px; display: flex; align-items: center; font-weight: 650; cursor: pointer; list-style: none; gap: 8px; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "▸"; transition: transform 0.15s; }
+details[open] > summary::before { transform: rotate(90deg); }
+
+/* Verlauf */
+.zeile {
+  display: grid; grid-template-columns: 3.4em repeat(3, 1fr); gap: 4px; width: 100%; min-height: 56px; padding: 8px 0;
+  background: none; border: 0; border-top: 1px solid var(--linie); text-align: right; cursor: pointer; align-items: center;
+  font-variant-numeric: tabular-nums; font-size: 0.94rem;
+}
+.zeile > span:first-child { text-align: left; font-weight: 600; }
+.zeile small { display: block; color: var(--text-2); font-size: 0.78rem; }
+.zeile .notiz { grid-column: 1 / -1; text-align: left; }
+.zeile.titel { min-height: 0; cursor: default; color: var(--text-2); font-size: 0.83rem; border-top: 0; }
+
+/* Leiste unten */
+nav {
+  position: fixed; inset: auto 0 0; background: var(--flaeche); border-top: 1px solid var(--linie);
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); z-index: 5;
+}
+nav div { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+nav button { min-height: 60px; border: 0; border-radius: 14px; background: none; color: var(--text-2); font-size: 0.83rem; font-weight: 600; display: grid; justify-items: center; align-content: center; gap: 3px; cursor: pointer; }
+nav svg { width: 26px; height: 26px; }
+nav button[aria-current="page"] { background: var(--sanft); color: var(--text); }
+
+/* Rueckfragen */
+dialog { border: 0; border-radius: 22px; padding: 0; width: min(520px, calc(100vw - 28px)); max-height: calc(100dvh - 40px); background: var(--flaeche); color: var(--text); }
+dialog::backdrop { background: rgb(8 16 22 / 0.6); }
+.dialog { padding: 20px; display: grid; gap: 14px; }
+.problem { background: var(--warn-grund); color: var(--warn-text); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; justify-items: start; }
+.problem .knopf { background: var(--flaeche); color: var(--text); min-height: 48px; }
+.feld { display: grid; gap: 4px; font-weight: 600; }
+.feld input { min-height: 54px; border: 2px solid var(--linie); border-radius: 12px; background: var(--grund); padding: 4px 12px; font-size: 1.2rem; width: 100%; }
+
+/* Willkommen */
+.gruss { min-height: 100dvh; align-content: center; gap: 22px; }
+.gruss h1 { font-size: 2.1rem; }
+.gruss p { font-size: 1.11rem; }
+.gruss .saeulen { width: 112px; height: 112px; border-radius: 26px; }
+.schritte { margin: 0; padding-left: 1.3em; display: grid; gap: 10px; font-size: 1.06rem; }
