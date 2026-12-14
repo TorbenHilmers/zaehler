@@ -113,6 +113,9 @@ main.allein { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 .ergebnis b { font-size: 1.2rem; text-align: right; }
 .ergebnis .leise { grid-column: 2 / -1; }
 
+.alltag { display: grid; grid-template-columns: 28px 1fr; gap: 0 12px; align-items: center; }
+.alltag svg { width: 28px; height: 28px; grid-row: 1 / 3; }
+
 /* Auswahlreihen */
 .wahl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--sanft); border-radius: 14px; padding: 4px; }
 .wahl button { min-height: 48px; border: 0; border-radius: 11px; background: none; font-weight: 600; padding: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
@@ -131,6 +134,7 @@ main.allein { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 .legende span { display: inline-flex; align-items: center; gap: 7px; }
 .legende i { width: 12px; height: 12px; border-radius: 3px; }
 .f-strom { background: var(--strom); } .f-gas { background: var(--gas); } .f-wasser { background: var(--wasser); } .f-vergleich { background: var(--vergleich); }
+.legende i.f-strich { height: 3px; border-radius: 2px; background: var(--text); }
 .f-strom.prognose, .f-gas.prognose, .f-wasser.prognose { opacity: 0.35; }
 
 svg.diagramm { display: block; width: 100%; overflow: visible; touch-action: manipulation; }
@@ -144,6 +148,26 @@ svg.diagramm { display: block; width: 100%; overflow: visible; touch-action: man
 .diagramm .treffer { fill: transparent; cursor: pointer; outline: none; }
 .diagramm .treffer.an { fill: var(--sanft); opacity: 0.75; }
 .diagramm .treffer:focus-visible { stroke: var(--wasser); stroke-width: 2; }
+
+.rad { max-width: 400px; margin: 0 auto; }
+.rad .gitter { fill: none; }
+.rad .blatt { opacity: 0.72; }
+.rad .blatt.an { opacity: 1; }
+.rad .strich { fill: none; stroke: var(--text); stroke-width: 2.5; }
+.diagramm text.mitte { fill: var(--text); font-size: 26px; font-weight: 700; }
+.kalender .offen { fill: none; stroke: var(--vergleich); stroke-dasharray: 3 3; }
+.kalender .rahmen { fill: none; stroke: var(--text); stroke-width: 2.5; }
+.rennen { touch-action: pan-y; }
+.rennen polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.rennen .l-vergleich { stroke: var(--vergleich); stroke-width: 2; }
+.rennen .l-strom { stroke: var(--strom); stroke-width: 4; }
+.rennen .l-gas { stroke: var(--gas); stroke-width: 4; }
+.rennen .l-wasser { stroke: var(--wasser); stroke-width: 4; }
+.rennen .zeiger { stroke: var(--text-2); stroke-width: 1; }
+.rennen .punkt { stroke: var(--flaeche); stroke-width: 2; }
+.breit { overflow-x: auto; }
+table.eng { font-size: 0.78rem; }
+table.eng th, table.eng td { padding: 8px 3px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.89rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 9px 4px; border-top: 1px solid var(--linie); vertical-align: top; }

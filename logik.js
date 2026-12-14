@@ -162,6 +162,29 @@
     return aus;
   }
 
+  // Durchschnitt jedes Monats aus allen anderen Jahren; angefangene Monate zaehlen nicht mit
+  function monatsschnitt(punkte, ausserJahr) {
+    const alle = jahre(punkte).filter((j) => j.jahr !== ausserJahr).map((j) => monate(punkte, j.jahr));
+    return Array.from({ length: 12 }, (_, m) => {
+      const w = alle.map((j) => j[m]).filter((x) => x && x.abStart && x.bisEnde).map((x) => x.wert);
+      return w.length ? w.reduce((s, x) => s + x, 0) / w.length : null;
+    });
+  }
+  // Aufaddierter Verbrauch ab dem 1. Januar, nur fuer Jahre, deren Anfang bekannt ist. t zaehlt die Tage ab Neujahr.
+  function jahreslinien(punkte) {
+    return jahre(punkte).filter((j) => j.abStart).map((j) => {
+      const start = monatsTag(j.jahr, 0), basis = kumAm(punkte, start);
+      const tage = [start, ...punkte.map((p) => p.tag).filter((t) => t > start && t < j.bis), j.bis];
+      return { jahr: j.jahr, linie: tage.map((t) => ({ t: t - start, wert: kumAm(punkte, t) - basis })) };
+    });
+  }
+  // Durchschnitt pro Tag in den letzten vier Wochen vor der juengsten Ablesung
+  function proTag(punkte) {
+    if (punkte.length < 2) return null;
+    const ende = punkte[punkte.length - 1].tag, von = Math.max(punkte[0].tag, ende - 28);
+    return ende - von < 7 ? null : verbrauch(punkte, von, ende) / (ende - von);
+  }
+
   // ---------- Pruefung ----------
   const jahrestag = (tag) => tag - monatsTag(jahrVon(tag), 0);
   function median(s) {
@@ -263,5 +286,5 @@
   }
 
   global.Logik = { ZAEHLER, IDS, tagVon, isoVon, heuteIso, istDatum, leseStand, sortiert, anwenden, reihe, kumAm,
-    verbrauch, monate, jahre, jahresstand, wochen, wochenGlatt, jahrVon, monatsTag, verschobenesJahr, ueblich, pruefe, pruefeDatei, alsDatei };
+    verbrauch, monate, jahre, jahresstand, wochen, wochenGlatt, monatsschnitt, jahreslinien, proTag, jahrVon, monatsTag, verschobenesJahr, ueblich, pruefe, pruefeDatei, alsDatei };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

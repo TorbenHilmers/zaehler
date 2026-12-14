@@ -60,5 +60,5 @@
     });
     ziel.replaceChildren(svg);
   }
-  window.Diagramm = { zeichne };
+  window.Diagramm = { zeichne, schritt };
 })();

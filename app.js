@@ -4,6 +4,17 @@
   const L = window.Logik, S = window.Speicher;
   const wurzel = document.getElementById('app');
 
+  // Sollte beim Aktualisieren eine alte auf eine neue Datei treffen: Zwischenspeicher leeren und einmal neu laden,
+  // aber nur mit Netz, sonst waere die App weg. Zugang und Eingaben liegen woanders und bleiben erhalten.
+  const schonGeladen = () => { try { const x = sessionStorage.getItem('za.neuGeladen'); sessionStorage.setItem('za.neuGeladen', '1'); return x; } catch (e) { return true; } };
+  if ((!window.Ansichten || !L.proTag) && !schonGeladen()) {
+    fetch('ansichten.js', { cache: 'no-store' }).then((r) => {
+      if (!r.ok) throw new Error('nicht erreichbar');
+      return window.caches ? caches.keys().then((k) => Promise.all(k.map((n) => caches.delete(n)))) : null;
+    }).then(() => location.reload()).catch(() => { wurzel.textContent = 'Die App wird gerade erneuert. Bitte öffne sie gleich noch einmal mit Internet.'; });
+    return;
+  }
+
   // ---------- Umgebung ----------
   const istIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const alsApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -16,7 +27,7 @@
   const zahl1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
   const dt = (opt) => new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', ...opt });
   const FMT = { kurz: dt({ day: '2-digit', month: '2-digit' }), lang: dt({ day: 'numeric', month: 'long', year: 'numeric' }),
-    tag: dt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), monat: dt({ month: 'long' }), mini: dt({ month: 'short' }) };
+    tag: dt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), monat: dt({ month: 'long' }), tagMonat: dt({ day: 'numeric', month: 'long' }), mini: dt({ month: 'short' }) };
   const dat = (tag, f) => FMT[f].format(new Date(tag * 864e5));
   const datIso = (iso, f) => dat(L.tagVon(iso), f);
   const tageText = (n) => (n === 1 ? '1 Tag' : n + ' Tagen');
@@ -63,7 +74,7 @@
   let ansicht = 'eintragen';
   let entwurf = null;      // { datum, auto, original, texte, wechsel }
   let fertig = null;       // Datum der eben gespeicherten Ablesung
-  const aus = { zaehler: 'strom', art: 'monate', jahr: null, gewaehlt: null };
+  const aus = { zaehler: 'strom', art: 'monate', jahr: null, gewaehlt: null, feld: null, tag: null };
 
   const finde = (datum) => S.ablesungen.find((a) => a.datum === datum);
   const leer = () => ({ datum: L.heuteIso(), auto: true, original: null, texte: {}, wechsel: {} });
@@ -258,6 +269,21 @@
     zeichne(true);
   }
 
+  // Macht den Durchschnitt der letzten vier Wochen greifbar. Grobe Richtwerte:
+  // 1 kWh je Waschladung, 10 kWh Waerme je m³ Gas, 150 Liter je Badewanne
+  function alltag(liste) {
+    const pro = Object.fromEntries(L.IDS.map((id) => [id, L.proTag(L.reihe(liste, id))]));
+    const rund = (n, eins, viele) => `rund ${zahl1.format(n)} ${zahl1.format(n) === '1' ? eins : viele}`;
+    const zeilen = [
+      pro.strom != null && ['strom', `${zahl1.format(pro.strom)} kWh Strom`, rund(Math.round(pro.strom), 'Ladung Wäsche', 'Ladungen Wäsche')],
+      pro.gas != null && ['gas', `${zahl1.format(pro.gas)} m³ Gas`, `rund ${zahl.format(pro.gas * 10)} kWh Wärme`],
+      pro.wasser != null && ['wasser', `${zahl.format(Math.round(pro.wasser * 100) * 10)} Liter Wasser`, rund(pro.wasser * 1000 / 150, 'volle Badewanne', 'volle Badewannen')],
+    ].filter(Boolean);
+    return zeilen.length > 0 && el('section', { class: 'karte' },
+      el('div', null, el('h2', null, 'So viel ist das am Tag'), el('p', { class: 'leise' }, 'Durchschnitt der letzten vier Wochen')),
+      ...zeilen.map(([id, wert, bild]) => el('div', { class: 'alltag' }, symbol(id), el('strong', null, wert), el('span', { class: 'leise' }, bild))));
+  }
+
   function seiteFertig(a) {
     const liste = S.ablesungen;
     return [
@@ -272,6 +298,7 @@
             e.menge != null && el('span', { class: 'leise' }, `+${zahl.format(e.menge)} ${z.einheit} in ${tageText(e.tage)}` +
               (u && u.oben > u.unten ? (e.menge > u.oben ? ', mehr als üblich' : e.menge < u.unten ? ', weniger als üblich' : ', so wie üblich') : '')));
         })),
+      alltag(liste),
       el('button', { class: 'knopf haupt', onclick: () => gehe('auswertung') }, 'Verbrauch ansehen'),
       el('button', { class: 'knopf', onclick: () => { entwurf = ladeAblesung(a); fertig = null; sichereEntwurf(); zeichne(true); } }, 'Werte korrigieren'),
       el('button', { class: 'knopf', onclick: () => { fertig = null; entwurf = leer(); if (finde(entwurf.datum)) { entwurf.datum = L.isoVon(L.tagVon(entwurf.datum) - 1); entwurf.auto = false; } zeichne(true); } }, 'Anderen Tag nachtragen'),
@@ -284,86 +311,135 @@
       el('button', { 'aria-pressed': String(id === aktuell), onclick: () => beiWahl(id) }, sym && symbol(sym), text)));
   }
   const mitEinheit = (w, z) => `${zahl.format(w)} ${z.einheit}`;
-  function vergleichText(ist, soll, womit) {
-    const d = Math.round(ist) - Math.round(soll);
+  function vergleichText(ist, soll, womit, stellen) {
+    const g = Math.pow(10, stellen || 0), d = (Math.round(ist * g) - Math.round(soll * g)) / g;
     const proz = soll > 0 ? Math.round(Math.abs(ist - soll) / soll * 100) : 0;
-    return d === 0 ? `genauso viel wie ${womit}` : `${zahl.format(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als ${womit} (${d > 0 ? '+' : '−'}${proz}\u00a0%)`;
+    return d === 0 ? `genauso viel wie ${womit}` : `${zahl1.format(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als ${womit} (${d > 0 ? '+' : '−'}${proz}\u00a0%)`;
   }
+
+  // Welche Darstellung zuletzt gewaehlt war, merkt sich die App
+  const BILDER = { wochen: [['balken', 'Balken']], monate: [['balken', 'Balken'], ['rad', 'Jahresrad']], jahre: [['balken', 'Balken'], ['kalender', 'Kalender'], ['rennen', 'Rennen']] };
+  const bilder = { monate: 'balken', jahre: 'balken', ...(hole('bilder') || {}) };
+  const monatsName = (i, f) => dat(L.monatsTag(2025, i), f);
 
   function seiteAuswertung() {
     const z = Z[aus.zaehler], punkte = L.reihe(S.ablesungen, z.id);
     const kopf = [el('h1', null, 'Verbrauch'),
-      wahl('Zähler', L.ZAEHLER.map((x) => [x.id, x.name, x.id]), aus.zaehler, (id) => { aus.zaehler = id; zeichne(false); })];
+      wahl('Zähler', L.ZAEHLER.map((x) => [x.id, x.name, x.id]), aus.zaehler, (id) => { aus.zaehler = id; aus.feld = null; zeichne(false); })];
     if (punkte.length < 2) return [...kopf, el('p', null, 'Sobald es zwei Ablesungen gibt, siehst du hier den Verbrauch.')];
 
-    const jahre = L.jahre(punkte), letzterTag = punkte[punkte.length - 1].tag;
-    const juengstes = jahre[jahre.length - 1].jahr;
+    const jahre = L.jahre(punkte), juengstes = jahre[jahre.length - 1].jahr;
     if (!aus.jahr) aus.jahr = juengstes;
     const js = L.jahresstand(punkte);
+    const wunsch = bilder[aus.art], bild = BILDER[aus.art].some(([id]) => id === wunsch) ? wunsch : 'balken';
 
+    // Wasser liegt im Monat bei 5 bis 10 m³, da zaehlt die Nachkommastelle
+    const stellen = z.id === 'wasser' ? 1 : 0, imMonat = (w) => (stellen ? zahl1 : zahl).format(w), monatText = (w) => `${imMonat(w)} ${z.einheit}`;
     const teil = (x) => (x.abStart && x.bisEnde ? '' : !x.abStart ? ` (ab ${dat(x.von, 'kurz')})` : ` (bis ${dat(x.bis, 'kurz')})`);
-    let daten, legende = null, tabelle, hinweis = null, blaettern = null, titel;
+
+    const flaeche = el('div'), anzeige = el('div', { class: 'ablesung', 'aria-live': 'polite' });
+    const zeige = (d) => anzeige.replaceChildren(el('p', { class: 'leise' }, d.titel), el('p', null, el('b', null, d.haupt)), d.neben ? el('p', { class: 'leise' }, d.neben) : '');
+    const alsText = (d) => `${d.titel}: ${d.haupt}${d.neben ? ', ' + d.neben : ''}`;
+    const fokus = (wo) => { const e = flaeche.querySelector(wo); if (e) e.focus({ preventScroll: true }); };
+
+    let malen, tabelle, legende = null, hinweis = null, blaettern = null;
+    // Balken und Jahresrad: eine Reihe von Werten, einer davon ist ausgewaehlt
+    function reihenBild(titel, daten, zusatz) {
+      const letzte = daten.reduce((g, d, i) => (d.wert != null ? i : g), 0);
+      if (aus.gewaehlt == null || aus.gewaehlt >= daten.length) aus.gewaehlt = letzte;
+      malen = () => {
+        zeige(daten[aus.gewaehlt]);
+        const opt = { titel, farbe: z.id, gewaehlt: aus.gewaehlt, einheit: z.einheit, daten: daten.map((d) => ({ ...d, text: alsText(d) })), ...zusatz,
+          beiWahl: (i) => { aus.gewaehlt = i; malen(); fokus('.treffer[aria-pressed="true"]'); } };
+        if (bild === 'rad') window.Ansichten.rad(flaeche, opt); else window.Diagramm.zeichne(flaeche, opt);
+      };
+    }
+
     if (aus.art === 'monate') {
-      const m = L.monate(punkte, aus.jahr), v = L.monate(punkte, aus.jahr - 1);
-      const hatVorjahr = v.some(Boolean);
-      titel = `${z.name}verbrauch ${aus.jahr} nach Monaten`;
-      daten = m.map((x, i) => {
-        const name = dat(L.monatsTag(aus.jahr, i), 'monat'), vj = v[i] && v[i].abStart ? v[i].wert : null;
-        return { marke: dat(L.monatsTag(aus.jahr, i), 'mini').slice(0, 1), wert: x && x.wert, vergleich: vj,
-          titel: `${name} ${aus.jahr}` + (x ? teil(x) : ''), haupt: x ? mitEinheit(x.wert, z) : 'noch keine Werte',
-          neben: vj == null ? '' : x && x.abStart && x.bisEnde ? vergleichText(x.wert, vj, aus.jahr - 1) : `${aus.jahr - 1} im ganzen Monat: ${mitEinheit(vj, z)}`,
-          zeile: [name, x ? zahl.format(x.wert) : '–', vj == null ? '–' : zahl.format(vj)] };
+      const m = L.monate(punkte, aus.jahr), v = L.monate(punkte, aus.jahr - 1), schnitt = L.monatsschnitt(punkte, aus.jahr);
+      const radAn = bild === 'rad', alleMonate = radAn ? jahre.flatMap((j) => L.monate(punkte, j.jahr)).filter(Boolean).map((x) => x.wert) : [];
+      const daten = m.map((x, i) => {
+        const name = monatsName(i, 'monat'), vj = v[i] && v[i].abStart ? v[i].wert : null, sch = schnitt[i];
+        const ganz = x && x.abStart && x.bisEnde;
+        return { marke: radAn ? monatsName(i, 'mini').slice(0, 3) : name.slice(0, 1), wert: x && x.wert, vergleich: vj, schnitt: sch, mitte: x ? imMonat(x.wert) : '–',
+          titel: `${name} ${aus.jahr}` + (x ? teil(x) : ''), haupt: x ? monatText(x.wert) : 'noch keine Werte',
+          neben: radAn ? (sch == null ? '' : `sonst im ${name}: ${monatText(sch)}`)
+            : vj == null ? '' : ganz ? vergleichText(x.wert, vj, aus.jahr - 1, stellen) : `${aus.jahr - 1} im ganzen Monat: ${monatText(vj)}`,
+          zeile: radAn ? [name, x ? imMonat(x.wert) : '–', sch == null ? '–' : imMonat(sch)] : [name, x ? imMonat(x.wert) : '–', vj == null ? '–' : imMonat(vj)] };
       });
-      if (hatVorjahr) legende = [[z.id, String(aus.jahr)], ['vergleich', String(aus.jahr - 1)]];
-      tabelle = ['Monat', String(aus.jahr), String(aus.jahr - 1)];
-      hinweis = 'Zwischen zwei Ablesungen ist der Verbrauch gleichmäßig auf die Tage verteilt.';
-      const zuJahr = (j) => { aus.jahr = j; aus.gewaehlt = null; zeichne(false); };
+      reihenBild(`${z.name}verbrauch ${aus.jahr} nach Monaten`, daten, radAn ? { max: Math.max(1, ...alleMonate) } : null);
+      if (radAn) legende = [[z.id, String(aus.jahr)], ['strich', 'Durchschnitt der anderen Jahre']];
+      else if (v.some(Boolean)) legende = [[z.id, String(aus.jahr)], ['vergleich', String(aus.jahr - 1)]];
+      tabelle = [['Monat', String(aus.jahr), radAn ? 'Durchschnitt' : String(aus.jahr - 1)], daten.map((d) => d.zeile)];
+      hinweis = radAn ? 'Je länger das Blatt, desto mehr hast du in dem Monat verbraucht.' : 'Zwischen zwei Ablesungen ist der Verbrauch gleichmäßig auf die Tage verteilt.';
+      const zuJahr = (j) => { aus.jahr = j; if (!radAn) aus.gewaehlt = null; zeichne(false); };
       blaettern = el('div', { class: 'blaettern' },
         el('button', { 'aria-label': 'Jahr zurück', disabled: aus.jahr <= jahre[0].jahr, onclick: () => zuJahr(aus.jahr - 1) }, '‹'),
         el('h2', null, String(aus.jahr)),
         el('button', { 'aria-label': 'Jahr vor', disabled: aus.jahr >= juengstes, onclick: () => zuJahr(aus.jahr + 1) }, '›'));
+    } else if (aus.art === 'jahre' && bild === 'kalender') {
+      const zeilen = jahre.map((j) => ({ jahr: j.jahr, monate: L.monate(punkte, j.jahr).map((x, i) => {
+        if (!x) return null;
+        const sch = L.monatsschnitt(punkte, j.jahr)[i];
+        const d = { wert: x.wert, ganz: x.abStart && x.bisEnde, titel: `${monatsName(i, 'monat')} ${j.jahr}${teil(x)}`, haupt: monatText(x.wert),
+          neben: sch == null ? '' : `sonst im ${monatsName(i, 'monat')}: ${monatText(sch)}` };
+        return { ...d, text: alsText(d) };
+      }) }));
+      const da = (f) => f && zeilen[f.z] && zeilen[f.z].monate[f.m];
+      if (!da(aus.feld)) { const zl = zeilen.length - 1; aus.feld = { z: zl, m: zeilen[zl].monate.reduce((g, x, i) => (x ? i : g), 0) }; }
+      malen = () => {
+        zeige(da(aus.feld));
+        window.Ansichten.kalender(flaeche, { titel: `${z.name}verbrauch aller Monate`, farbe: z.id, zeilen, gewaehlt: aus.feld, marken: Array.from({ length: 12 }, (_, i) => monatsName(i, 'monat').slice(0, 1)),
+          beiWahl: (f) => { aus.feld = f; malen(); fokus('.treffer[aria-pressed="true"]'); } });
+      };
+      hinweis = 'Je kräftiger die Farbe, desto mehr hast du verbraucht. Tippe auf ein Feld für den genauen Wert.';
+      tabelle = [['Monat', ...jahre.map((j) => '’' + String(j.jahr).slice(2))], Array.from({ length: 12 }, (_, i) => [monatsName(i, 'mini').slice(0, 3), ...zeilen.map((r) => (r.monate[i] ? imMonat(r.monate[i].wert) : '–'))])];
+    } else if (aus.art === 'jahre' && bild === 'rennen') {
+      const linien = L.jahreslinien(punkte);
+      if (!linien.length) malen = () => anzeige.replaceChildren(el('p', null, 'Das Rennen startet, sobald die Werte über einen Jahreswechsel reichen.'));
+      else {
+        const vorn = linien[linien.length - 1], ende = vorn.linie[vorn.linie.length - 1].t;
+        // Gleicher Kalendertag in jedem Jahr, auch ueber Schaltjahre hinweg
+        const stand = (jahr, t) => { const start = L.monatsTag(jahr, 0); return L.verbrauch(punkte, start, L.verschobenesJahr(L.monatsTag(vorn.jahr, 0) + t, jahr - vorn.jahr)); };
+        malen = () => window.Ansichten.rennen(flaeche, { titel: `${z.name}verbrauch seit Neujahr im Vergleich der Jahre`, farbe: z.id, jahre: linien,
+          t: aus.tag == null ? ende : aus.tag, marken: [0, 2, 4, 6, 8, 10].map((i) => ({ t: L.monatsTag(2025, i) - L.monatsTag(2025, 0), text: monatsName(i, 'mini').slice(0, 3) })),
+          beiWahl: (t) => {
+            aus.tag = t === Math.min(365, ende) ? null : t;
+            const wert = t <= ende ? stand(vorn.jahr, t) : null;
+            const d = { titel: `1. Januar bis ${dat(L.monatsTag(vorn.jahr, 0) + t, 'tagMonat')}`, haupt: `${vorn.jahr}: ${wert == null ? 'noch offen' : mitEinheit(wert, z)}`,
+              neben: linien.slice(0, -1).reverse().map((j) => `${j.jahr}:\u00a0${zahl.format(stand(j.jahr, t))}`).join(' · ') };
+            zeige(d);
+            return { wert, text: alsText(d) };
+          } });
+        const alte = linien.slice(0, -1).map((j) => j.jahr);
+        legende = [[z.id, String(vorn.jahr)], ...(alte.length ? [['vergleich', alte.length > 1 ? `${alte[0]} bis ${alte[alte.length - 1]}` : String(alte[0])]] : [])];
+        hinweis = 'Jedes Jahr startet am 1. Januar bei null. Zieh mit dem Finger über das Bild, um die Tage zu vergleichen.';
+        tabelle = [['Bis Ende', ...linien.map((j) => '’' + String(j.jahr).slice(2))], Array.from({ length: 12 }, (_, i) => [monatsName(i, 'mini').slice(0, 3),
+          ...linien.map((j) => { const w = L.verbrauch(punkte, L.monatsTag(j.jahr, 0), L.monatsTag(j.jahr, i + 1)); return w == null ? '–' : zahl.format(w); })])];
+      }
     } else if (aus.art === 'jahre') {
-      titel = `${z.name}verbrauch nach Jahren`;
-      daten = jahre.map((x, i) => {
-        const prognose = js && js.jahr === x.jahr ? js.prognose : null;
-        const vor = jahre[i - 1];
-        return { marke: String(x.jahr), wert: x.wert, prognose, beschriftung: zahl.format(x.wert),
-          titel: `${x.jahr}${teil(x)}`, haupt: mitEinheit(x.wert, z),
+      const daten = jahre.map((x, i) => {
+        const prognose = js && js.jahr === x.jahr ? js.prognose : null, vor = jahre[i - 1];
+        return { marke: String(x.jahr), wert: x.wert, prognose, beschriftung: zahl.format(x.wert), titel: `${x.jahr}${teil(x)}`, haupt: mitEinheit(x.wert, z),
           neben: prognose ? `bis Jahresende voraussichtlich ${mitEinheit(prognose, z)}` : vor && vor.abStart && x.bisEnde ? vergleichText(x.wert, vor.wert, vor.jahr) : '',
           zeile: [`${x.jahr}${teil(x)}`, zahl.format(x.wert), prognose ? zahl.format(prognose) : ''] };
       });
-      const p = daten.some((d) => d.prognose > d.wert);
-      if (p) legende = [[z.id, 'verbraucht'], [z.id + ' prognose', 'voraussichtlich bis Jahresende']];
-      tabelle = ['Jahr', z.einheit, 'voraussichtlich'];
+      reihenBild(`${z.name}verbrauch nach Jahren`, daten);
+      if (daten.some((d) => d.prognose > d.wert)) legende = [[z.id, 'verbraucht'], [z.id + ' prognose', 'voraussichtlich bis Jahresende']];
+      tabelle = [['Jahr', z.einheit, 'voraussichtlich'], daten.map((d) => d.zeile)];
       if (!jahre[0].abStart) hinweis = `${jahre[0].jahr} zählt erst ab dem ${dat(jahre[0].von, 'lang')}.`;
     } else {
-      titel = `${z.name}verbrauch pro Woche`;
-      const alle = L.wochenGlatt(punkte), w = alle.slice(-16);
       let monat = '';
-      daten = w.map((x) => {
+      const daten = L.wochenGlatt(punkte).slice(-16).map((x) => {
         const m = dat(x.bis, 'mini').replace('.', ''), marke = m === monat ? '' : m;
         monat = m;
         return { marke, wert: x.proWoche, titel: `${dat(x.von, 'kurz')} bis ${dat(x.bis, 'kurz')}`,
           haupt: `${mitEinheit(x.menge, z)} in ${tageText(x.tage)}`, neben: x.tage === 7 ? '' : `entspricht ${zahl1.format(x.proWoche)} ${z.einheit} pro Woche`,
           zeile: [`${dat(x.von, 'kurz')} – ${dat(x.bis, 'kurz')}`, zahl.format(x.menge), zahl1.format(x.proWoche)] };
       });
-      tabelle = ['Zeitraum', z.einheit, 'pro Woche'];
+      reihenBild(`${z.name}verbrauch pro Woche`, daten);
+      tabelle = [['Zeitraum', z.einheit, 'pro Woche'], daten.map((d) => d.zeile)];
       hinweis = 'Die letzten 16 Ablesungen, umgerechnet auf je 7 Tage.';
-    }
-    const letzte = daten.reduce((g, d, i) => (d.wert != null ? i : g), 0);
-    if (aus.gewaehlt == null || aus.gewaehlt >= daten.length) aus.gewaehlt = letzte;
-
-    const flaeche = el('div'), anzeige = el('div', { class: 'ablesung', 'aria-live': 'polite' });
-    function malen() {
-      const d = daten[aus.gewaehlt];
-      anzeige.replaceChildren(el('p', { class: 'leise' }, d.titel), el('p', null, el('b', null, d.haupt)), d.neben ? el('p', { class: 'leise' }, d.neben) : '');
-      window.Diagramm.zeichne(flaeche, { titel, farbe: z.id, gewaehlt: aus.gewaehlt,
-        daten: daten.map((x) => ({ ...x, text: `${x.titel}: ${x.haupt}${x.neben ? ', ' + x.neben : ''}` })),
-        beiWahl: (i) => {
-          aus.gewaehlt = i; malen();
-          const ziel = flaeche.querySelectorAll('.treffer')[i];
-          if (ziel) ziel.focus({ preventScroll: true });
-        } });
     }
     nachZeichnen = malen;
 
@@ -374,12 +450,14 @@
         js.vorjahr != null && el('p', null, vergleichText(js.bisher, js.vorjahr, `${js.jahr - 1} zur selben Zeit`)),
         js.prognose != null && js.prognose > js.bisher && el('p', { class: 'leise' }, `Bis Jahresende voraussichtlich ${mitEinheit(js.prognose, z)}`)),
       wahl('Zeitraum', [['wochen', 'Wochen'], ['monate', 'Monate'], ['jahre', 'Jahre']], aus.art, (a) => { aus.art = a; aus.gewaehlt = null; zeichne(false); }),
-      el('section', { class: 'karte' }, blaettern, anzeige, flaeche,
+      el('section', { class: 'karte' },
+        BILDER[aus.art].length > 1 && wahl('Darstellung', BILDER[aus.art], bild, (b) => { bilder[aus.art] = b; merke('bilder', bilder); zeichne(false); }),
+        blaettern, anzeige, flaeche,
         legende && el('div', { class: 'legende' }, legende.map(([f, t]) => el('span', null, el('i', { class: 'f-' + f }), t))),
         hinweis && el('p', { class: 'leise' }, hinweis),
-        el('details', null, el('summary', null, 'Als Tabelle'),
-          el('table', null, el('thead', null, el('tr', null, tabelle.map((t) => el('th', { scope: 'col' }, t)))),
-            el('tbody', null, daten.map((d) => el('tr', null, d.zeile.map((t) => el('td', null, t)))))))),
+        tabelle && el('details', null, el('summary', null, 'Als Tabelle'),
+          el('div', { class: 'breit' }, el('table', { class: tabelle[0].length > 4 ? 'eng' : null }, el('thead', null, el('tr', null, tabelle[0].map((t) => el('th', { scope: 'col' }, t)))),
+            el('tbody', null, tabelle[1].map((r) => el('tr', null, r.map((t) => el('td', null, t))))))))),
     ];
   }
 
@@ -574,5 +652,18 @@
   window.addEventListener('hashchange', () => { if (S.pruefeLink()) start(); });
   S.pruefeLink();
   start();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline-Betrieb nicht möglich:', e.message));
+  if ('serviceWorker' in navigator) {
+    // Eine neue Version ist vollstaendig geladen: gleich uebernehmen, aber nie mitten in einer Eingabe
+    let bereit = false;
+    const hatte = !!navigator.serviceWorker.controller;
+    const beschaeftigt = () => document.querySelector('dialog') || gruss || (document.activeElement && document.activeElement.tagName === 'INPUT') ||
+      (entwurf && Object.values(entwurf.texte).some(Boolean));
+    const uebernimm = () => { if (bereit && (document.hidden || !beschaeftigt())) { bereit = false; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatte) { bereit = true; uebernimm(); } });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) uebernimm();
+      else navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+    });
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline-Betrieb nicht möglich:', e.message));
+  }
 })();
