@@ -530,7 +530,7 @@
     if (!entwurf) starteEntwurf();
     zeigeStatus();
     const geladen = S.geladen || S.ablesungen.length;
-    const inhalt = !geladen ? [el('h1', null, 'Einen Moment …'), el('p', null, S.status.art === 'offline' ? 'Zum ersten Laden braucht die App Internet.' : 'Deine Ablesungen werden geholt.')]
+    const inhalt = !geladen && ['zugang', 'fehler'].includes(S.status.art) ? [] : !geladen ? [el('h1', null, 'Einen Moment …'), el('p', null, S.status.art === 'offline' ? 'Zum ersten Laden braucht die App Internet.' : 'Deine Ablesungen werden geholt.')]
       : ansicht === 'eintragen' ? seiteEintragen() : ansicht === 'auswertung' ? seiteAuswertung() : seiteVerlauf();
     const knopf = (id, text, sym) => el('button', { 'aria-current': ansicht === id ? 'page' : null, onclick: () => gehe(id) }, symbol(sym), text);
     wurzel.replaceChildren(
